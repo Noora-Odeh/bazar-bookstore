@@ -45,6 +45,15 @@ def query_by_subject(topic):
             result.append({"id": book["id"], "title": book["title"]})
     return jsonify(result)
 
+@app.route("/query/item/<int:item_id>", methods=["GET"])
+def query_by_id(item_id):
+    """Return all information about the item with the given id."""
+    books = read_catalog()
+    for book in books:
+        if book["id"] == item_id:
+            return jsonify(book)
+    return jsonify({"error": "item not found"}), 404
+
 if __name__ == "__main__":
     # 0.0.0.0 so the service is reachable from other containers later
     app.run(host="0.0.0.0", port=5001, threaded=True)
