@@ -17,7 +17,7 @@ lock = threading.Lock()
 def read_catalog():
     """Read all books from the CSV file and return them as a list of dicts."""
     books = []
-        with open(CATALOG_FILE, newline="", encoding="utf-8") as f:
+    with open(CATALOG_FILE, newline="", encoding="utf-8") as f:
         reader = csv.DictReader(f)
         for row in reader:
             # convert the numeric columns from strings to numbers
@@ -30,14 +30,21 @@ def read_catalog():
 
 def write_catalog(books):
     """Overwrite the CSV file with the given list of books."""
-        with open(CATALOG_FILE, "w", newline="", encoding="utf-8") as f:
+    with open(CATALOG_FILE, "w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=FIELDS)
         writer.writeheader()   # writes the first line: id,title,topic,...
         writer.writerows(books)   # writes all the books
 
+@app.route("/query/subject/<topic>", methods=["GET"])
+def query_by_subject(topic):
+    """Return id and title of every book that belongs to the given topic."""
+    books = read_catalog()
+    result = []
+    for book in books:
+        if book["topic"].lower() == topic.lower():
+            result.append({"id": book["id"], "title": book["title"]})
+    return jsonify(result)
 
 if __name__ == "__main__":
-    books = read_catalog()
-    books[0]["quantity"] = 99
-    write_catalog(books)
-    print(read_catalog()[0])
+    # 0.0.0.0 so the service is reachable from other containers later
+    app.run(host="0.0.0.0", port=5001, threaded=True)
