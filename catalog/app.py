@@ -35,6 +35,7 @@ def write_catalog(books):
         writer.writeheader()   # writes the first line: id,title,topic,...
         writer.writerows(books)   # writes all the books
 
+
 @app.route("/query/subject/<topic>", methods=["GET"])
 def query_by_subject(topic):
     """Return id and title of every book that belongs to the given topic."""
@@ -45,8 +46,9 @@ def query_by_subject(topic):
             result.append({"id": book["id"], "title": book["title"]})
     return jsonify(result)
 
+
 @app.route("/query/item/<int:item_id>", methods=["GET"])
-def query_by_id(item_id):
+def query_by_item(item_id):
     """Return all information about the item with the given id."""
     books = read_catalog()
     for book in books:
@@ -54,23 +56,32 @@ def query_by_id(item_id):
             return jsonify(book)
     return jsonify({"error": "item not found"}), 404
 
+
 @app.route("/update/<int:item_id>", methods=["PUT"])
 def update_item(item_id):
     """Update the price of a book and/or change its stock quantity."""
     data = request.get_json() or {}
-    books = read_catalog()
-    for book in books:
-        if book["id"] == item_id:
-            if "price" in data:
-                book["price"] = float(data["price"])
-            if "quantity_change" in data:
-                new_quantity = book["quantity"] + int(data["quantity_change"])
-                if new_quantity < 0:
-                                        return jsonify({"error": "out of stock"}), 400
-                book["quantity"] = new_quantity
-            write_catalog(books)
-            return jsonify(book)
+
+    # read-modify-write must happen as one step,
+    # otherwise two purchases could sell the last copy twice
+    with lock:
+        books = read_catalog()
+        for book in books:
+            if book["id"] == item_id:
+                if "price" in data:
+                    book["price"] = float(data["price"])
+
+                if "quantity_change" in data:
+                    new_quantity = book["quantity"] + int(data["quantity_change"])
+                    if new_quantity < 0:
+                        return jsonify({"error": "out of stock"}), 400
+                    book["quantity"] = new_quantity
+
+                write_catalog(books)
+                return jsonify(book)
+
     return jsonify({"error": "item not found"}), 404
+
 
 if __name__ == "__main__":
     # 0.0.0.0 so the service is reachable from other containers later
