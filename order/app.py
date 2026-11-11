@@ -46,24 +46,39 @@ def log_request():
 
 @app.route("/purchase/<int:item_id>", methods=["POST"])
 def purchase(item_id):
-    resp = requests.get(f"{CATALOG_URL}/query/item/{item_id}", timeout=5)
-    if resp.status_code == 404:
-        return jsonify({"error": "item not found"}), 404
-    book = resp.json()
+    try:
+        resp = requests.get(f"{CATALOG_URL}/query/item/{item_id}", timeout=5)
+        if resp.status_code == 404:
+            log.info("purchase failed: item %s not found", item_id)
+            return jsonify({"error": "item not found"}), 404
+        if resp.status_code != 200:
+            log.error("catalog answered %s on query", resp.status_code)
+            return jsonify({"error": "catalog service error"}), 503
+        book = resp.json()
 
-    if book["quantity"] <= 0:
-        return jsonify({"error": "out of stock"}), 400
+        if book["quantity"] <= 0:
+            log.info("purchase failed: '%s' is out of stock", book["title"])
+            return jsonify({"error": "out of stock"}), 400
 
-    upd = requests.put(f"{CATALOG_URL}/update/{item_id}",
-                       json={"quantity_change": -1}, timeout=5)
-    if upd.status_code == 400:
-        return jsonify({"error": "out of stock"}), 400
-    if upd.status_code == 404:
-        return jsonify({"error": "item not found"}), 404
+        upd = requests.put(f"{CATALOG_URL}/update/{item_id}",
+                           json={"quantity_change": -1}, timeout=5)
+        if upd.status_code == 400:
+            log.info("purchase failed: '%s' sold out meanwhile", book["title"])
+            return jsonify({"error": "out of stock"}), 400
+        if upd.status_code == 404:
+            return jsonify({"error": "item not found"}), 404
+        if upd.status_code != 200:
+            log.error("catalog answered %s on update", upd.status_code)
+            return jsonify({"error": "catalog service error"}), 503
+
+    except requests.exceptions.RequestException as e:
+        log.error("cannot reach catalog: %s", e)
+        return jsonify({"error": "catalog service unavailable"}), 503
 
     order_id = save_order(item_id)
-    return jsonify({"message": f"bought book {book['title']}", "order_id": order_id}), 200
-
+    print(f"bought book {book['title']}", flush=True)
+    return jsonify({"message": f"bought book {book['title']}",
+                    "order_id": order_id}), 200
 
 if __name__ == "__main__":
     log.info("Order service starting on port %s, catalog at %s", PORT, CATALOG_URL)
