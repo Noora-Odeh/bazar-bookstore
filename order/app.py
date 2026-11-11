@@ -1,6 +1,7 @@
 import logging
 import os
 
+import requests
 from flask import Flask, jsonify, request
 
 CATALOG_URL = os.environ.get("CATALOG_URL", "http://localhost:5001")
@@ -20,7 +21,22 @@ def log_request():
 
 @app.route("/purchase/<int:item_id>", methods=["POST"])
 def purchase(item_id):
-    return jsonify({"error": "not implemented"}), 501
+    resp = requests.get(f"{CATALOG_URL}/query/item/{item_id}", timeout=5)
+    if resp.status_code == 404:
+        return jsonify({"error": "item not found"}), 404
+    book = resp.json()
+
+    if book["quantity"] <= 0:
+        return jsonify({"error": "out of stock"}), 400
+
+    upd = requests.put(f"{CATALOG_URL}/update/{item_id}",
+                       json={"quantity_change": -1}, timeout=5)
+    if upd.status_code == 400:
+        return jsonify({"error": "out of stock"}), 400
+    if upd.status_code == 404:
+        return jsonify({"error": "item not found"}), 404
+
+    return jsonify({"message": f"bought book {book['title']}", "order_id": 0}), 200
 
 
 if __name__ == "__main__":
