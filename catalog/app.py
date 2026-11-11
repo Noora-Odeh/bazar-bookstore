@@ -54,6 +54,24 @@ def query_by_id(item_id):
             return jsonify(book)
     return jsonify({"error": "item not found"}), 404
 
+@app.route("/update/<int:item_id>", methods=["PUT"])
+def update_item(item_id):
+    """Update the price of a book and/or change its stock quantity."""
+    data = request.get_json() or {}
+    books = read_catalog()
+    for book in books:
+        if book["id"] == item_id:
+            if "price" in data:
+                book["price"] = float(data["price"])
+            if "quantity_change" in data:
+                new_quantity = book["quantity"] + int(data["quantity_change"])
+                if new_quantity < 0:
+                                        return jsonify({"error": "out of stock"}), 400
+                book["quantity"] = new_quantity
+            write_catalog(books)
+            return jsonify(book)
+    return jsonify({"error": "item not found"}), 404
+
 if __name__ == "__main__":
     # 0.0.0.0 so the service is reachable from other containers later
     app.run(host="0.0.0.0", port=5001, threaded=True)
