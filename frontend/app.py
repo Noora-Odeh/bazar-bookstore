@@ -3,9 +3,10 @@ import os
 from urllib.parse import quote
 
 import requests
-from flask import Flask, jsonify, request
+from flask import Flask, jsonify, request, Response
 
 CATALOG_URL = os.environ.get("CATALOG_URL", "http://localhost:5001")
+ORDER_URL = os.environ.get("ORDER_URL", "http://localhost:5002")
 PORT = 5000
 
 app = Flask(__name__)
@@ -44,6 +45,15 @@ def info(item_id):
                     "quantity": book["quantity"],
                     "price": book["price"]})
 
+@app.route("/purchase/<int:item_id>", methods=["POST"])
+def purchase(item_id):
+    try:
+        resp = requests.post(f"{ORDER_URL}/purchase/{item_id}", timeout=10)
+    except requests.exceptions.RequestException as e:
+        log.error("cannot reach order service: %s", e)
+        return jsonify({"error": "order service unavailable"}), 503
+    return Response(resp.content, status=resp.status_code,
+                    content_type=resp.headers.get("Content-Type", "application/json"))
 
 if __name__ == "__main__":
     log.info("Front-end starting on port %s, catalog at %s", PORT, CATALOG_URL)
