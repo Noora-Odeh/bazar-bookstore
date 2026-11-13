@@ -1,0 +1,90 @@
+﻿===== catalog =====
+ * Serving Flask app 'app'
+ * Debug mode: off
+WARNING: This is a development server. Do not use it in a production deployment. Use a production WSGI server instead.
+ * Running on all addresses (0.0.0.0)
+ * Running on http://127.0.0.1:5001
+ * Running on http://172.19.0.2:5001
+Press CTRL+C to quit
+[CATALOG] query by subject 'distributed systems' -> 2 book(s)
+172.19.0.4 - - [13/Nov/2026 14:09:41] "GET /query/subject/distributed%20systems HTTP/1.1" 200 -
+[CATALOG] query by subject 'undergraduate school' -> 2 book(s)
+172.19.0.4 - - [13/Nov/2026 14:09:58] "GET /query/subject/undergraduate%20school HTTP/1.1" 200 -
+[CATALOG] query by item id '4' -> found book 'Cooking for the Impatient Undergrad'
+172.19.0.4 - - [13/Nov/2026 14:10:03] "GET /query/item/4 HTTP/1.1" 200 -
+[CATALOG] query by item id '4' -> found book 'Cooking for the Impatient Undergrad'
+172.19.0.3 - - [13/Nov/2026 14:10:06] "GET /query/item/4 HTTP/1.1" 200 -
+[CATALOG] item '4' quantity 3 -> 2
+172.19.0.3 - - [13/Nov/2026 14:10:06] "PUT /update/4 HTTP/1.1" 200 -
+[CATALOG] query by item id '4' -> found book 'Cooking for the Impatient Undergrad'
+172.19.0.3 - - [13/Nov/2026 14:10:12] "GET /query/item/4 HTTP/1.1" 200 -
+[CATALOG] item '4' quantity 2 -> 1
+172.19.0.3 - - [13/Nov/2026 14:10:12] "PUT /update/4 HTTP/1.1" 200 -
+[CATALOG] query by item id '4' -> found book 'Cooking for the Impatient Undergrad'
+172.19.0.3 - - [13/Nov/2026 14:10:16] "GET /query/item/4 HTTP/1.1" 200 -
+[CATALOG] item '4' quantity 1 -> 0
+172.19.0.3 - - [13/Nov/2026 14:10:16] "PUT /update/4 HTTP/1.1" 200 -
+[CATALOG] query by item id '4' -> found book 'Cooking for the Impatient Undergrad'
+172.19.0.3 - - [13/Nov/2026 14:10:28] "GET /query/item/4 HTTP/1.1" 200 -
+[CATALOG] query by item id '4' -> found book 'Cooking for the Impatient Undergrad'
+172.19.0.4 - - [13/Nov/2026 14:10:36] "GET /query/item/4 HTTP/1.1" 200 -
+[CATALOG] query by item id '99' -> not found
+172.19.0.4 - - [13/Nov/2026 14:10:39] "GET /query/item/99 HTTP/1.1" 404 -
+[CATALOG] query by item id '99' -> not found
+172.19.0.3 - - [13/Nov/2026 14:10:42] "GET /query/item/99 HTTP/1.1" 404 -
+
+===== order =====
+2026-11-13 14:09:15,939 [order] Order service starting on port 5002, catalog at http://catalog:5001
+ * Serving Flask app 'app'
+ * Debug mode: off
+2026-11-13 14:09:15,944 [order] WARNING: This is a development server. Do not use it in a production deployment. Use a production WSGI server instead.
+ * Running on all addresses (0.0.0.0)
+ * Running on http://127.0.0.1:5002
+ * Running on http://172.19.0.3:5002
+2026-11-13 14:09:15,944 [order] Press CTRL+C to quit
+2026-11-13 14:10:06,530 [order] POST /purchase/4
+bought book Cooking for the Impatient Undergrad
+2026-11-13 14:10:06,563 [order] 172.19.0.4 - - [13/Nov/2026 14:10:06] "POST /purchase/4 HTTP/1.1" 200 -
+2026-11-13 14:10:12,507 [order] POST /purchase/4
+bought book Cooking for the Impatient Undergrad
+2026-11-13 14:10:12,538 [order] 172.19.0.4 - - [13/Nov/2026 14:10:12] "POST /purchase/4 HTTP/1.1" 200 -
+2026-11-13 14:10:16,311 [order] POST /purchase/4
+bought book Cooking for the Impatient Undergrad
+2026-11-13 14:10:16,353 [order] 172.19.0.4 - - [13/Nov/2026 14:10:16] "POST /purchase/4 HTTP/1.1" 200 -
+2026-11-13 14:10:28,429 [order] POST /purchase/4
+2026-11-13 14:10:28,440 [order] purchase failed: 'Cooking for the Impatient Undergrad' is out of stock
+2026-11-13 14:10:28,442 [order] 172.19.0.4 - - [13/Nov/2026 14:10:28] "POST /purchase/4 HTTP/1.1" 400 -
+2026-11-13 14:10:42,890 [order] POST /purchase/99
+2026-11-13 14:10:42,904 [order] purchase failed: item 99 not found
+2026-11-13 14:10:42,905 [order] 172.19.0.4 - - [13/Nov/2026 14:10:42] "POST /purchase/99 HTTP/1.1" 404 -
+
+===== frontend =====
+2026-11-13 14:09:15,993 [frontend] Front-end starting on port 5000, catalog at http://catalog:5001
+ * Serving Flask app 'app'
+ * Debug mode: off
+2026-11-13 14:09:16,004 [frontend] WARNING: This is a development server. Do not use it in a production deployment. Use a production WSGI server instead.
+ * Running on all addresses (0.0.0.0)
+ * Running on http://127.0.0.1:5000
+ * Running on http://172.19.0.4:5000
+2026-11-13 14:09:16,005 [frontend] Press CTRL+C to quit
+2026-11-13 14:09:41,083 [frontend] GET /search/distributed systems
+2026-11-13 14:09:41,108 [frontend] 172.19.0.1 - - [13/Nov/2026 14:09:41] "GET /search/distributed%20systems HTTP/1.1" 200 -
+2026-11-13 14:09:58,368 [frontend] GET /search/undergraduate school
+2026-11-13 14:09:58,381 [frontend] 172.19.0.1 - - [13/Nov/2026 14:09:58] "GET /search/undergraduate%20school HTTP/1.1" 200 -
+2026-11-13 14:10:03,040 [frontend] GET /info/4
+2026-11-13 14:10:03,056 [frontend] 172.19.0.1 - - [13/Nov/2026 14:10:03] "GET /info/4 HTTP/1.1" 200 -
+2026-11-13 14:10:06,525 [frontend] POST /purchase/4
+2026-11-13 14:10:06,564 [frontend] 172.19.0.1 - - [13/Nov/2026 14:10:06] "POST /purchase/4 HTTP/1.1" 200 -
+2026-11-13 14:10:12,503 [frontend] POST /purchase/4
+2026-11-13 14:10:12,539 [frontend] 172.19.0.1 - - [13/Nov/2026 14:10:12] "POST /purchase/4 HTTP/1.1" 200 -
+2026-11-13 14:10:16,305 [frontend] POST /purchase/4
+2026-11-13 14:10:16,354 [frontend] 172.19.0.1 - - [13/Nov/2026 14:10:16] "POST /purchase/4 HTTP/1.1" 200 -
+2026-11-13 14:10:28,416 [frontend] POST /purchase/4
+2026-11-13 14:10:28,445 [frontend] 172.19.0.1 - - [13/Nov/2026 14:10:28] "POST /purchase/4 HTTP/1.1" 400 -
+2026-11-13 14:10:36,504 [frontend] GET /info/4
+2026-11-13 14:10:36,516 [frontend] 172.19.0.1 - - [13/Nov/2026 14:10:36] "GET /info/4 HTTP/1.1" 200 -
+2026-11-13 14:10:39,570 [frontend] GET /info/99
+2026-11-13 14:10:39,594 [frontend] 172.19.0.1 - - [13/Nov/2026 14:10:39] "GET /info/99 HTTP/1.1" 404 -
+2026-11-13 14:10:42,879 [frontend] POST /purchase/99
+2026-11-13 14:10:42,907 [frontend] 172.19.0.1 - - [13/Nov/2026 14:10:42] "POST /purchase/99 HTTP/1.1" 404 -
+

@@ -1,0 +1,162 @@
+===== CLIENT OUTPUT (running on Docker Compose) =====
+=== Bazar.com ===
+1. Search by topic
+2. Get book info
+3. Purchase a book
+4. Exit
+Choose: 1
+Topic: distributed systems
+
+Books about 'distributed systems':
+  [1] How to get a good grade in DOS in 40 minutes a day
+  [2] RPCs for Noobs
+
+=== Bazar.com ===
+1. Search by topic
+2. Get book info
+3. Purchase a book
+4. Exit
+Choose: 2
+Book id: 2
+Title: RPCs for Noobs
+Price: $50.00
+Quantity: 5
+
+=== Bazar.com ===
+1. Search by topic
+2. Get book info
+3. Purchase a book
+4. Exit
+Choose: 3
+Book id: 2
+bought book RPCs for Noobs (order #1)
+
+=== Bazar.com ===
+1. Search by topic
+2. Get book info
+3. Purchase a book
+4. Exit
+Choose: 2
+Book id: 2
+Title: RPCs for Noobs
+Price: $50.00
+Quantity: 4
+
+=== Bazar.com ===
+1. Search by topic
+2. Get book info
+3. Purchase a book
+4. Exit
+Choose: 4
+Goodbye!
+PS C:\Users\asus\projects\bazar-bookstore> python client/client.py
+
+=== Bazar.com ===
+1. Search by topic
+2. Get book info
+3. Purchase a book
+4. Exit
+Choose: 1
+Topic: distributed systems
+
+Books about 'distributed systems':
+  [1] How to get a good grade in DOS in 40 minutes a day
+  [2] RPCs for Noobs
+
+=== Bazar.com ===
+1. Search by topic
+2. Get book info
+3. Purchase a book
+4. Exit
+Choose: 1
+Topic: undergraduate school
+
+Books about 'undergraduate school':
+  [3] Xen and the Art of Surviving Undergraduate School
+  [4] Cooking for the Impatient Undergrad
+
+=== Bazar.com ===
+1. Search by topic
+2. Get book info
+3. Purchase a book
+4. Exit
+Choose: 2
+Book id: 4
+Title: Cooking for the Impatient Undergrad
+Price: $25.00
+Quantity: 3
+
+=== Bazar.com ===
+1. Search by topic
+2. Get book info
+3. Purchase a book
+4. Exit
+Choose: 3
+Book id: 4
+bought book Cooking for the Impatient Undergrad (order #1)
+
+=== Bazar.com ===
+1. Search by topic
+2. Get book info
+3. Purchase a book
+4. Exit
+Choose: 3
+Book id: 4
+bought book Cooking for the Impatient Undergrad (order #2)
+
+=== Bazar.com ===
+1. Search by topic
+2. Get book info
+3. Purchase a book
+4. Exit
+Choose: 3
+Book id: 4
+bought book Cooking for the Impatient Undergrad (order #3)
+
+=== Bazar.com ===
+1. Search by topic
+2. Get book info
+3. Purchase a book
+4. Exit
+Choose: 3
+Book id: 4
+Error: out of stock
+
+=== Bazar.com ===
+1. Search by topic
+2. Get book info
+3. Purchase a book
+4. Exit
+Choose: 2
+Book id: 4
+Title: Cooking for the Impatient Undergrad
+Price: $25.00
+Quantity: 0
+
+=== Bazar.com ===
+1. Search by topic
+2. Get book info
+3. Purchase a book
+4. Exit
+Choose: 2
+Book id: 99
+Error: item not found
+
+=== Bazar.com ===
+1. Search by topic
+2. Get book info
+3. Purchase a book
+4. Exit
+Choose: 3
+Book id: 99
+Error: item not found
+
+=== Bazar.com ===
+1. Search by topic
+2. Get book info
+3. Purchase a book
+4. Exit
+Choose: 4
+Goodbye!
+
+
