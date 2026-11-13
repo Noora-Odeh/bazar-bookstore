@@ -50,6 +50,68 @@ POST /purchase/<id>   -> forwards the order service response and status code
 
 ## Project structure
 ```
-catalog/   order/   frontend/   client/   docs/
+catalog/    catalog service (Flask) + catalog.csv
+order/      order service (Flask) + orders.csv
+frontend/   front-end service (Flask)
+client/     interactive command line client
+docs/       sample output and design document
 docker-compose.yml
 ```
+
+## Running with Docker (recommended)
+
+Requirements: Docker Desktop.
+
+1. Build and start the three services:
+   ```bash
+   docker compose up --build
+   ```
+   The logs of all three containers appear in the same terminal.
+
+2. In a second terminal, start the client:
+   ```bash
+   pip install -r client/requirements.txt
+   python client/client.py
+   ```
+
+3. To stop everything:
+   ```bash
+   docker compose down
+   ```
+
+`catalog/catalog.csv` and `order/orders.csv` are mounted as volumes, so stock
+changes and orders are kept after the containers stop. To reset the data:
+```bash
+git restore catalog/catalog.csv order/orders.csv
+```
+
+## Running locally (without Docker)
+
+Install the dependencies:
+```bash
+pip install flask requests
+```
+
+Start each service in its own terminal:
+```bash
+python catalog/app.py
+python order/app.py
+python frontend/app.py
+```
+
+Then run the client:
+```bash
+python client/client.py
+```
+
+## Client usage
+
+```
+=== Bazar.com ===
+1. Search by topic
+2. Get book info
+3. Purchase a book
+4. Exit
+```
+
+Available topics: `distributed systems`, `undergraduate school`.
