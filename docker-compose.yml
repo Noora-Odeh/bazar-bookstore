@@ -1,0 +1,34 @@
+services:
+  catalog:
+    build: ./catalog
+    container_name: catalog
+    ports:
+      - "5001:5001"
+    volumes:
+      # keep catalog data on the host so it survives container restarts
+      - ./catalog/catalog.csv:/app/catalog.csv
+
+  order:
+    build: ./order
+    container_name: order
+    ports:
+      - "5002:5002"
+    environment:
+      - CATALOG_URL=http://catalog:5001
+    volumes:
+      # keep the order log on the host as well
+      - ./order/orders.csv:/app/orders.csv
+    depends_on:
+      - catalog
+
+  frontend:
+    build: ./frontend
+    container_name: frontend
+    ports:
+      - "5000:5000"
+    environment:
+      - CATALOG_URL=http://catalog:5001
+      - ORDER_URL=http://order:5002
+    depends_on:
+      - catalog
+      - order
