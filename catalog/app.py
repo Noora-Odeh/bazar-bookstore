@@ -44,6 +44,7 @@ def query_by_subject(topic):
     for book in books:
         if book["topic"].lower() == topic.lower():
             result.append({"id": book["id"], "title": book["title"]})
+    print(f"[CATALOG] query by subject '{topic}' -> {len(result)} book(s)", flush=True)
     return jsonify(result)
 
 
@@ -53,7 +54,9 @@ def query_by_item(item_id):
     books = read_catalog()
     for book in books:
         if book["id"] == item_id:
+            print(f"[CATALOG] query by item id '{item_id}' -> found book '{book['title']}'", flush=True)
             return jsonify(book)
+    print(f"[CATALOG] query by item id '{item_id}' -> not found", flush=True)
     return jsonify({"error": "item not found"}), 404
 
 
@@ -69,17 +72,23 @@ def update_item(item_id):
         for book in books:
             if book["id"] == item_id:
                 if "price" in data:
+                    old_price = book["price"]
                     book["price"] = float(data["price"])
+                    print(f"[CATALOG] item '{item_id}' price {old_price} -> {book['price']}", flush=True)
 
                 if "quantity_change" in data:
                     new_quantity = book["quantity"] + int(data["quantity_change"])
                     if new_quantity < 0:
+                        print(f"[CATALOG] item '{item_id}' update rejected: out of stock", flush=True)
                         return jsonify({"error": "out of stock"}), 400
+                    old_quantity = book["quantity"]
                     book["quantity"] = new_quantity
+                    print(f"[CATALOG] item '{item_id}' quantity {old_quantity} -> {new_quantity}", flush=True)
 
                 write_catalog(books)
                 return jsonify(book)
 
+    print(f"[CATALOG] update item '{item_id}' -> not found", flush=True)
     return jsonify({"error": "item not found"}), 404
 
 
