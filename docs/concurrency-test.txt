@@ -1,0 +1,78 @@
+Bazar.com - concurrency and failure tests
+Run with: docker compose up --build   (client commands issued from the host)
+Date: 2026-11-13
+
+Initial data: book 4 "Cooking for the Impatient Undergrad" has 3 copies in stock.
+Each test starts from a fresh catalog/catalog.csv and order/orders.csv.
+
+
+=== Test 1a: BEFORE the read-lock fix (kept for comparison) ===
+
+Command: 10 simultaneous POST /purchase/4 through the front-end (port 5000)
+
+Result:  3 x 200,  5 x 400,  2 x 404
+
+The two 404 responses were wrong, because book 4 exists. Cause: the query
+endpoints read catalog.csv without the lock while the update endpoint was
+rewriting the file, so a reader could see an empty file and answer
+"item not found". Stock and orders were still correct (3 orders, quantity 0).
+Fix: the query endpoints now take the same lock as the update endpoint.
+
+
+=== Test 1b: AFTER the read-lock fix ===
+
+Command: 10 simultaneous POST /purchase/4 through the front-end (port 5000)
+
+HTTP status codes returned:
+   3 200
+   7 400
+
+--- order/orders.csv ---
+order_id,book_id,timestamp
+1,4,2026-11-13 14:36:25
+2,4,2026-11-13 14:36:25
+3,4,2026-11-13 14:36:25
+
+--- catalog/catalog.csv ---
+id,title,topic,quantity,price
+1,How to get a good grade in DOS in 40 minutes a day,distributed systems,10,40.0
+2,RPCs for Noobs,distributed systems,5,50.0
+3,Xen and the Art of Surviving Undergraduate School,undergraduate school,8,35.0
+4,Cooking for the Impatient Undergrad,undergraduate school,0,25.0
+
+Conclusion: exactly 3 purchases succeeded (the 3 copies in stock), 7 were
+refused with "out of stock", there was no 404 and no 500, orders.csv has 3
+rows with unique ids, and the stock of book 4 is 0. Nothing was oversold.
+The same result was obtained in two further runs (14:31 and 14:33).
+
+
+=== Test 2: order service stopped (docker stop order) ===
+
+Command: curl -i -X POST http://localhost:5000/purchase/1
+
+HTTP/1.1 503 SERVICE UNAVAILABLE
+Content-Type: application/json
+
+{"error":"order service unavailable"}
+
+The front-end stays up and answers with a clear error instead of crashing.
+
+
+=== Test 3: catalog service stopped (docker stop catalog) ===
+
+Command: curl -i http://localhost:5000/info/1
+
+HTTP/1.1 503 SERVICE UNAVAILABLE
+Content-Type: application/json
+
+{"error":"catalog service unavailable"}
+
+Command: curl -i -X POST http://localhost:5000/purchase/1
+
+HTTP/1.1 503 SERVICE UNAVAILABLE
+Content-Type: application/json
+
+{"error":"catalog service unavailable"}
+
+For the purchase, the order service could not reach the catalog and returned
+the 503, which the front-end forwarded unchanged.

@@ -39,7 +39,9 @@ def write_catalog(books):
 @app.route("/query/subject/<topic>", methods=["GET"])
 def query_by_subject(topic):
     """Return id and title of every book that belongs to the given topic."""
-    books = read_catalog()
+    # take the lock so we never read the file while update_item rewrites it
+    with lock:
+        books = read_catalog()
     result = []
     for book in books:
         if book["topic"].lower() == topic.lower():
@@ -51,14 +53,15 @@ def query_by_subject(topic):
 @app.route("/query/item/<int:item_id>", methods=["GET"])
 def query_by_item(item_id):
     """Return all information about the item with the given id."""
-    books = read_catalog()
+    # take the lock so we never read the file while update_item rewrites it
+    with lock:
+        books = read_catalog()
     for book in books:
         if book["id"] == item_id:
             print(f"[CATALOG] query by item id '{item_id}' -> found book '{book['title']}'", flush=True)
             return jsonify(book)
     print(f"[CATALOG] query by item id '{item_id}' -> not found", flush=True)
     return jsonify({"error": "item not found"}), 404
-
 
 @app.route("/update/<int:item_id>", methods=["PUT"])
 def update_item(item_id):
