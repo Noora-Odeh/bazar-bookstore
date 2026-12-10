@@ -115,3 +115,60 @@ python client/client.py
 ```
 
 Available topics: `distributed systems`, `undergraduate school`.
+
+## Lab 2: Replication, Caching and Consistency
+
+### Design decisions
+- The cache lives inside the front-end process (in-memory, LRU, max 5 items).
+- Two catalog replicas and two order replicas.
+- Primary-backup for the catalog: all writes go to `catalog1`, which forwards
+  the final values to `catalog2`. Reads are load-balanced across both.
+- Before any write, a catalog replica asks the front-end to invalidate that item.
+- The front-end uses round-robin for catalog reads and for purchases.
+- Order ids include the replica id (e.g. `1-7`, `2-3`) so they never collide.
+
+### Services
+
+| Service   | Name in docker compose | Port |
+|-----------|------------------------|------|
+| Front-end | frontend | 5000 |
+| Catalog 1 (primary) | catalog1 | 5001 |
+| Catalog 2 (backup)  | catalog2 | 5011 |
+| Order 1   | order1 | 5002 |
+| Order 2   | order2 | 5012 |
+
+### Environment variables
+
+| Variable | Used by | Example |
+|---|---|---|
+| `REPLICA_ID` | catalog, order | `1` |
+| `PEER_URL` | catalog, order | `http://catalog2:5011` |
+| `FRONTEND_URL` | catalog | `http://frontend:5000` |
+| `CATALOG_PRIMARY_URL` | order | `http://catalog1:5001` |
+| `CATALOG_URLS` | front-end | `http://catalog1:5001,http://catalog2:5011` |
+| `ORDER_URLS` | front-end | `http://order1:5002,http://order2:5012` |
+| `CACHE_ENABLED` | front-end | `true` or `false` |
+
+### New endpoints
+
+#### Front-end
+```
+POST /invalidate/<id>   -> {"invalidated": <id>}   (called by catalog replicas)
+GET  /cache/stats       -> {"hits": n, "misses": n, "size": n}
+GET  /info/<id>         -> same body as Lab 1, plus header X-Cache: HIT or MISS
+```
+
+#### Catalog
+```
+PUT /internal/replicate/<id>
+  body: {"quantity": 4, "price": 50.0}   (final values, not a delta)
+  200 -> the updated book
+  Sent only from primary to backup. The backup does not forward it again.
+```
+
+#### Order
+```
+POST /internal/replicate_order
+  body: {"order_id": "1-7", "book_id": 4, "timestamp": "2026-12-10 21:40:00"}
+  200 -> {"replicated": "1-7"}
+```
