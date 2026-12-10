@@ -2,12 +2,22 @@ import csv
 import os
 import threading
 
+import requests
 from flask import Flask, jsonify, request
 
 app = Flask(__name__)
 
-# Path of the CSV file, relative to this script (works from any folder)
-CATALOG_FILE = os.path.join(os.path.dirname(__file__), "catalog.csv")
+# ---- Replica settings (each replica runs the same code with different env vars) ----
+REPLICA_ID = os.environ.get("REPLICA_ID", "1")
+PORT = int(os.environ.get("PORT", "5001"))
+# Only the primary has a peer: it forwards every write to the backup.
+# The backup has no PEER_URL, so it never forwards anything back.
+PEER_URL = os.environ.get("PEER_URL", "")
+TAG = f"[CATALOG {REPLICA_ID}]"
+
+# Data file of this replica, relative to this script (works from any folder)
+CATALOG_FILE = os.path.join(os.path.dirname(__file__),
+                            os.environ.get("CATALOG_FILE", "catalog.csv"))
 FIELDS = ["id", "title", "topic", "quantity", "price"]
 
 # Only one request at a time may modify the catalog file
@@ -36,6 +46,24 @@ def write_catalog(books):
         writer.writerows(books)   # writes all the books
 
 
+def replicate_to_peer(book):
+    """Primary only: push the final values of a book to the backup replica.
+
+    Called while the lock is still held, so updates reach the backup
+    in the same order they were applied on the primary.
+    """
+    if not PEER_URL:
+        return  # this replica is the backup, nothing to forward
+    try:
+        resp = requests.put(f"{PEER_URL}/internal/replicate/{book['id']}",
+                            json={"quantity": book["quantity"], "price": book["price"]},
+                            timeout=3)
+        print(f"{TAG} forwarded item '{book['id']}' to peer -> {resp.status_code}", flush=True)
+    except requests.exceptions.RequestException as e:
+        # the write already happened on the primary; the backup is now behind
+        print(f"{TAG} could not forward item '{book['id']}' to peer: {e}", flush=True)
+
+
 @app.route("/query/subject/<topic>", methods=["GET"])
 def query_by_subject(topic):
     """Return id and title of every book that belongs to the given topic."""
@@ -46,7 +74,7 @@ def query_by_subject(topic):
     for book in books:
         if book["topic"].lower() == topic.lower():
             result.append({"id": book["id"], "title": book["title"]})
-    print(f"[CATALOG] query by subject '{topic}' -> {len(result)} book(s)", flush=True)
+    print(f"{TAG} query by subject '{topic}' -> {len(result)} book(s)", flush=True)
     return jsonify(result)
 
 
@@ -58,10 +86,11 @@ def query_by_item(item_id):
         books = read_catalog()
     for book in books:
         if book["id"] == item_id:
-            print(f"[CATALOG] query by item id '{item_id}' -> found book '{book['title']}'", flush=True)
+            print(f"{TAG} query by item id '{item_id}' -> found book '{book['title']}'", flush=True)
             return jsonify(book)
-    print(f"[CATALOG] query by item id '{item_id}' -> not found", flush=True)
+    print(f"{TAG} query by item id '{item_id}' -> not found", flush=True)
     return jsonify({"error": "item not found"}), 404
+
 
 @app.route("/update/<int:item_id>", methods=["PUT"])
 def update_item(item_id):
@@ -77,24 +106,54 @@ def update_item(item_id):
                 if "price" in data:
                     old_price = book["price"]
                     book["price"] = float(data["price"])
-                    print(f"[CATALOG] item '{item_id}' price {old_price} -> {book['price']}", flush=True)
+                    print(f"{TAG} item '{item_id}' price {old_price} -> {book['price']}", flush=True)
 
                 if "quantity_change" in data:
                     new_quantity = book["quantity"] + int(data["quantity_change"])
                     if new_quantity < 0:
-                        print(f"[CATALOG] item '{item_id}' update rejected: out of stock", flush=True)
+                        print(f"{TAG} item '{item_id}' update rejected: out of stock", flush=True)
                         return jsonify({"error": "out of stock"}), 400
                     old_quantity = book["quantity"]
                     book["quantity"] = new_quantity
-                    print(f"[CATALOG] item '{item_id}' quantity {old_quantity} -> {new_quantity}", flush=True)
+                    print(f"{TAG} item '{item_id}' quantity {old_quantity} -> {new_quantity}", flush=True)
 
                 write_catalog(books)
+                replicate_to_peer(book)   # primary only; keeps the backup in sync
                 return jsonify(book)
 
-    print(f"[CATALOG] update item '{item_id}' -> not found", flush=True)
+    print(f"{TAG} update item '{item_id}' -> not found", flush=True)
+    return jsonify({"error": "item not found"}), 404
+
+
+@app.route("/internal/replicate/<int:item_id>", methods=["PUT"])
+def replicate_item(item_id):
+    """Apply the final values sent by the primary replica.
+
+    Called only by the primary. The values are absolute (not a delta),
+    so applying the same message twice gives the same result.
+    This endpoint never forwards anything, which prevents loops.
+    """
+    data = request.get_json() or {}
+
+    with lock:
+        books = read_catalog()
+        for book in books:
+            if book["id"] == item_id:
+                if "quantity" in data:
+                    book["quantity"] = int(data["quantity"])
+                if "price" in data:
+                    book["price"] = float(data["price"])
+                write_catalog(books)
+                print(f"{TAG} replicated item '{item_id}' -> "
+                      f"qty={book['quantity']}, price={book['price']}", flush=True)
+                return jsonify(book)
+
+    print(f"{TAG} replicate item '{item_id}' -> not found", flush=True)
     return jsonify({"error": "item not found"}), 404
 
 
 if __name__ == "__main__":
-    # 0.0.0.0 so the service is reachable from other containers later
-    app.run(host="0.0.0.0", port=5001, threaded=True)
+    role = "primary" if PEER_URL else "backup"
+    print(f"{TAG} starting as {role} on port {PORT}, data file {CATALOG_FILE}", flush=True)
+    # 0.0.0.0 so the service is reachable from other containers
+    app.run(host="0.0.0.0", port=PORT, threaded=True)
