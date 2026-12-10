@@ -5,9 +5,16 @@ from urllib.parse import quote
 import requests
 from flask import Flask, jsonify, request, Response
 
+from cache import LRUCache
+
 CATALOG_URL = os.environ.get("CATALOG_URL", "http://localhost:5001")
 ORDER_URL = os.environ.get("ORDER_URL", "http://localhost:5002")
-PORT = 5000
+PORT = int(os.environ.get("PORT", 5000))
+
+# Cache settings (Lab 2). CACHE_ENABLED=false lets us measure without the cache.
+CACHE_ENABLED = os.environ.get("CACHE_ENABLED", "true").lower() == "true"
+CACHE_SIZE = int(os.environ.get("CACHE_SIZE", 100))
+cache = LRUCache(CACHE_SIZE)
 
 app = Flask(__name__)
 
@@ -21,18 +28,43 @@ def log_request():
     log.info("%s %s", request.method, request.path)
 
 
+def cached_json(data, status, x_cache):
+    """Build a JSON response that tells the client whether the cache was used."""
+    response = jsonify(data)
+    response.status_code = status
+    response.headers["X-Cache"] = x_cache
+    return response
+
+
 @app.route("/search/<topic>", methods=["GET"])
 def search(topic):
+    key = "search:" + topic.lower()
+    epoch = 0
+    if CACHE_ENABLED:
+        cached, epoch = cache.get(key)
+        if cached is not None:          # an empty list [] is a valid cached answer
+            log.info("cache HIT %s", key)
+            return cached_json(cached, 200, "HIT")
     try:
         resp = requests.get(f"{CATALOG_URL}/query/subject/{quote(topic)}", timeout=5)
     except requests.exceptions.RequestException as e:
         log.error("cannot reach catalog: %s", e)
         return jsonify({"error": "catalog service unavailable"}), 503
-    return jsonify(resp.json()), resp.status_code
+    data = resp.json()
+    if CACHE_ENABLED and resp.status_code == 200:
+        cache.put(key, data, epoch)      # only successful answers are cached
+    log.info("cache MISS %s", key)
+    return cached_json(data, resp.status_code, "MISS")
 
 
 @app.route("/info/<int:item_id>", methods=["GET"])
 def info(item_id):
+    epoch = 0
+    if CACHE_ENABLED:
+        cached, epoch = cache.get(item_id)
+        if cached is not None:
+            log.info("cache HIT info %s", item_id)
+            return cached_json(cached, 200, "HIT")
     try:
         resp = requests.get(f"{CATALOG_URL}/query/item/{item_id}", timeout=5)
     except requests.exceptions.RequestException as e:
@@ -41,9 +73,16 @@ def info(item_id):
     if resp.status_code != 200:
         return jsonify(resp.json()), resp.status_code
     book = resp.json()
-    return jsonify({"title": book["title"],
-                    "quantity": book["quantity"],
-                    "price": book["price"]})
+    result = {"title": book["title"],
+              "quantity": book["quantity"],
+              "price": book["price"]}
+    if CACHE_ENABLED:
+        # epoch was read before the catalog call: if an invalidation arrived
+        # meanwhile, put() refuses to store this (possibly stale) answer
+        cache.put(item_id, result, epoch)
+    log.info("cache MISS info %s", item_id)
+    return cached_json(result, 200, "MISS")
+
 
 @app.route("/purchase/<int:item_id>", methods=["POST"])
 def purchase(item_id):
@@ -55,6 +94,8 @@ def purchase(item_id):
     return Response(resp.content, status=resp.status_code,
                     content_type=resp.headers.get("Content-Type", "application/json"))
 
+
 if __name__ == "__main__":
-    log.info("Front-end starting on port %s, catalog at %s", PORT, CATALOG_URL)
+    log.info("Front-end starting on port %s, catalog at %s, cache %s (size %s)",
+             PORT, CATALOG_URL, "on" if CACHE_ENABLED else "off", CACHE_SIZE)
     app.run(host="0.0.0.0", port=PORT, threaded=True)
