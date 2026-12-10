@@ -5,10 +5,23 @@ from urllib.parse import quote
 import requests
 from flask import Flask, jsonify, request, Response
 
+from balancer import RoundRobin
 from cache import LRUCache
 
-CATALOG_URL = os.environ.get("CATALOG_URL", "http://localhost:5001")
-ORDER_URL = os.environ.get("ORDER_URL", "http://localhost:5002")
+
+def parse_urls(plural, singular, default):
+    """Read a comma-separated list of replica URLs from the environment.
+
+    Falls back to the single-URL variable of Lab 1, so nothing changes when
+    only CATALOG_URL / ORDER_URL are set.
+    """
+    raw = os.environ.get(plural) or os.environ.get(singular, default)
+    return [u.strip().rstrip("/") for u in raw.split(",") if u.strip()]
+
+
+catalogs = RoundRobin(parse_urls("CATALOG_URLS", "CATALOG_URL", "http://localhost:5001"))
+orders = RoundRobin(parse_urls("ORDER_URLS", "ORDER_URL", "http://localhost:5002"))
+
 PORT = int(os.environ.get("PORT", 5000))
 
 # Cache settings (Lab 2). CACHE_ENABLED=false lets us measure without the cache.
@@ -36,6 +49,19 @@ def cached_json(data, status, x_cache):
     return response
 
 
+def forward(balancer, method, path, retry_on, **kwargs):
+    last_error = None
+    for base in balancer.order():
+        try:
+            resp = requests.request(method, base + path, **kwargs)
+            log.info("%s %s -> %s (%s)", method, path, base, resp.status_code)
+            return resp
+        except retry_on as e:
+            log.warning("replica %s failed: %s", base, e)
+            last_error = e
+    raise last_error
+
+
 @app.route("/search/<topic>", methods=["GET"])
 def search(topic):
     key = "search:" + topic.lower()
@@ -46,7 +72,8 @@ def search(topic):
             log.info("cache HIT %s", key)
             return cached_json(cached, 200, "HIT")
     try:
-        resp = requests.get(f"{CATALOG_URL}/query/subject/{quote(topic)}", timeout=5)
+        resp = forward(catalogs, "GET", f"/query/subject/{quote(topic)}",
+                       requests.exceptions.RequestException, timeout=5)
     except requests.exceptions.RequestException as e:
         log.error("cannot reach catalog: %s", e)
         return jsonify({"error": "catalog service unavailable"}), 503
@@ -66,7 +93,8 @@ def info(item_id):
             log.info("cache HIT info %s", item_id)
             return cached_json(cached, 200, "HIT")
     try:
-        resp = requests.get(f"{CATALOG_URL}/query/item/{item_id}", timeout=5)
+        resp = forward(catalogs, "GET", f"/query/item/{item_id}",
+                       requests.exceptions.RequestException, timeout=5)
     except requests.exceptions.RequestException as e:
         log.error("cannot reach catalog: %s", e)
         return jsonify({"error": "catalog service unavailable"}), 503
@@ -83,6 +111,7 @@ def info(item_id):
     log.info("cache MISS info %s", item_id)
     return cached_json(result, 200, "MISS")
 
+
 @app.route("/invalidate/<int:item_id>", methods=["POST"])
 def invalidate(item_id):
     removed = cache.invalidate(item_id)
@@ -92,14 +121,19 @@ def invalidate(item_id):
 
 @app.route("/cache/stats", methods=["GET"])
 def cache_stats():
+    """Hit/miss counters, used by the experiments."""
     stats = cache.stats()
     stats["enabled"] = CACHE_ENABLED
     return jsonify(stats)
 
+
 @app.route("/purchase/<int:item_id>", methods=["POST"])
 def purchase(item_id):
     try:
-        resp = requests.post(f"{ORDER_URL}/purchase/{item_id}", timeout=10)
+        # Retry on another order replica only if we could not even connect:
+        # after a read timeout the first replica may already have made the purchase
+        resp = forward(orders, "POST", f"/purchase/{item_id}",
+                       requests.exceptions.ConnectionError, timeout=10)
     except requests.exceptions.RequestException as e:
         log.error("cannot reach order service: %s", e)
         return jsonify({"error": "order service unavailable"}), 503
@@ -108,6 +142,6 @@ def purchase(item_id):
 
 
 if __name__ == "__main__":
-    log.info("Front-end starting on port %s, catalog at %s, cache %s (size %s)",
-             PORT, CATALOG_URL, "on" if CACHE_ENABLED else "off", CACHE_SIZE)
+    log.info("Front-end starting on port %s, catalog replicas %s, order replicas %s, cache %s (size %s)",
+             PORT, catalogs.urls, orders.urls, "on" if CACHE_ENABLED else "off", CACHE_SIZE)
     app.run(host="0.0.0.0", port=PORT, threaded=True)
