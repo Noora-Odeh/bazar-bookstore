@@ -2,6 +2,7 @@ import csv
 import os
 import threading
 
+import requests
 from flask import Flask, jsonify, request
 
 app = Flask(__name__)
@@ -45,6 +46,24 @@ def write_catalog(books):
         writer.writerows(books)   # writes all the books
 
 
+def replicate_to_peer(book):
+    """Primary only: push the final values of a book to the backup replica.
+
+    Called while the lock is still held, so updates reach the backup
+    in the same order they were applied on the primary.
+    """
+    if not PEER_URL:
+        return  # this replica is the backup, nothing to forward
+    try:
+        resp = requests.put(f"{PEER_URL}/internal/replicate/{book['id']}",
+                            json={"quantity": book["quantity"], "price": book["price"]},
+                            timeout=3)
+        print(f"{TAG} forwarded item '{book['id']}' to peer -> {resp.status_code}", flush=True)
+    except requests.exceptions.RequestException as e:
+        # the write already happened on the primary; the backup is now behind
+        print(f"{TAG} could not forward item '{book['id']}' to peer: {e}", flush=True)
+
+
 @app.route("/query/subject/<topic>", methods=["GET"])
 def query_by_subject(topic):
     """Return id and title of every book that belongs to the given topic."""
@@ -72,6 +91,7 @@ def query_by_item(item_id):
     print(f"{TAG} query by item id '{item_id}' -> not found", flush=True)
     return jsonify({"error": "item not found"}), 404
 
+
 @app.route("/update/<int:item_id>", methods=["PUT"])
 def update_item(item_id):
     """Update the price of a book and/or change its stock quantity."""
@@ -98,6 +118,7 @@ def update_item(item_id):
                     print(f"{TAG} item '{item_id}' quantity {old_quantity} -> {new_quantity}", flush=True)
 
                 write_catalog(books)
+                replicate_to_peer(book)   # primary only; keeps the backup in sync
                 return jsonify(book)
 
     print(f"{TAG} update item '{item_id}' -> not found", flush=True)
@@ -129,6 +150,7 @@ def replicate_item(item_id):
 
     print(f"{TAG} replicate item '{item_id}' -> not found", flush=True)
     return jsonify({"error": "item not found"}), 404
+
 
 if __name__ == "__main__":
     role = "primary" if PEER_URL else "backup"
