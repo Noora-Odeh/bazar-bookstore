@@ -83,6 +83,18 @@ def info(item_id):
     log.info("cache MISS info %s", item_id)
     return cached_json(result, 200, "MISS")
 
+@app.route("/invalidate/<int:item_id>", methods=["POST"])
+def invalidate(item_id):
+    removed = cache.invalidate(item_id)
+    log.info("cache INVALIDATE item %s (was cached: %s)", item_id, removed)
+    return jsonify({"invalidated": removed})
+
+
+@app.route("/cache/stats", methods=["GET"])
+def cache_stats():
+    stats = cache.stats()
+    stats["enabled"] = CACHE_ENABLED
+    return jsonify(stats)
 
 @app.route("/purchase/<int:item_id>", methods=["POST"])
 def purchase(item_id):
