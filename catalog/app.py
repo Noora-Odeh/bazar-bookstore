@@ -104,6 +104,32 @@ def update_item(item_id):
     return jsonify({"error": "item not found"}), 404
 
 
+@app.route("/internal/replicate/<int:item_id>", methods=["PUT"])
+def replicate_item(item_id):
+    """Apply the final values sent by the primary replica.
+
+    Called only by the primary. The values are absolute (not a delta),
+    so applying the same message twice gives the same result.
+    This endpoint never forwards anything, which prevents loops.
+    """
+    data = request.get_json() or {}
+
+    with lock:
+        books = read_catalog()
+        for book in books:
+            if book["id"] == item_id:
+                if "quantity" in data:
+                    book["quantity"] = int(data["quantity"])
+                if "price" in data:
+                    book["price"] = float(data["price"])
+                write_catalog(books)
+                print(f"{TAG} replicated item '{item_id}' -> "
+                      f"qty={book['quantity']}, price={book['price']}", flush=True)
+                return jsonify(book)
+
+    print(f"{TAG} replicate item '{item_id}' -> not found", flush=True)
+    return jsonify({"error": "item not found"}), 404
+
 if __name__ == "__main__":
     role = "primary" if PEER_URL else "backup"
     print(f"{TAG} starting as {role} on port {PORT}, data file {CATALOG_FILE}", flush=True)
