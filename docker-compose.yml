@@ -1,34 +1,76 @@
 services:
-  catalog:
+  # ---- Catalog: primary-backup ----
+  catalog1:
     build: ./catalog
-    container_name: catalog
+    container_name: catalog1
     ports:
       - "5001:5001"
+    environment:
+      - REPLICA_ID=1
+      - PORT=5001
+      - PEER_URL=http://catalog2:5011        # primary forwards writes to the backup
+      - FRONTEND_URL=http://frontend:5000    # server-push cache invalidation
     volumes:
-      # keep catalog data on the host so it survives container restarts
-      - ./catalog/catalog.csv:/app/catalog.csv
+      - ./data/catalog1.csv:/app/catalog.csv
 
-  order:
+  catalog2:
+    build: ./catalog
+    container_name: catalog2
+    ports:
+      - "5011:5011"
+    environment:
+      - REPLICA_ID=2
+      - PORT=5011                            # no PEER_URL: this is the backup
+      - FRONTEND_URL=http://frontend:5000
+    volumes:
+      - ./data/catalog2.csv:/app/catalog.csv
+
+  # ---- Order: two replicas that copy orders to each other ----
+  order1:
     build: ./order
-    container_name: order
+    container_name: order1
     ports:
       - "5002:5002"
     environment:
-      - CATALOG_URL=http://catalog:5001
+      - REPLICA_ID=1
+      - PORT=5002
+      - PEER_URL=http://order2:5012
+      - CATALOG_PRIMARY_URL=http://catalog1:5001   # all writes go to the primary
+      - DATA_FILE=/app/orders.csv
     volumes:
-      # keep the order log on the host as well
-      - ./order/orders.csv:/app/orders.csv
+      - ./data/orders1.csv:/app/orders.csv
     depends_on:
-      - catalog
+      - catalog1
 
+  order2:
+    build: ./order
+    container_name: order2
+    ports:
+      - "5012:5012"
+    environment:
+      - REPLICA_ID=2
+      - PORT=5012
+      - PEER_URL=http://order1:5002
+      - CATALOG_PRIMARY_URL=http://catalog1:5001
+      - DATA_FILE=/app/orders.csv
+    volumes:
+      - ./data/orders2.csv:/app/orders.csv
+    depends_on:
+      - catalog1
+
+  # ---- Front-end: cache + round-robin load balancing ----
   frontend:
     build: ./frontend
     container_name: frontend
     ports:
       - "5000:5000"
     environment:
-      - CATALOG_URL=http://catalog:5001
-      - ORDER_URL=http://order:5002
+      - PORT=5000
+      - CATALOG_URLS=http://catalog1:5001,http://catalog2:5011
+      - ORDER_URLS=http://order1:5002,http://order2:5012
+      - CACHE_ENABLED=${CACHE_ENABLED:-true}   # set to false when measuring without cache
     depends_on:
-      - catalog
-      - order
+      - catalog1
+      - catalog2
+      - order1
+      - order2
