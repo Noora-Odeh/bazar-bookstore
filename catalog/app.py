@@ -13,6 +13,8 @@ PORT = int(os.environ.get("PORT", "5001"))
 # Only the primary has a peer: it forwards every write to the backup.
 # The backup has no PEER_URL, so it never forwards anything back.
 PEER_URL = os.environ.get("PEER_URL", "")
+# Front-end to notify before every write (server-push cache invalidation)
+FRONTEND_URL = os.environ.get("FRONTEND_URL", "").rstrip("/")
 TAG = f"[CATALOG {REPLICA_ID}]"
 
 # Data file of this replica, relative to this script (works from any folder)
@@ -62,6 +64,22 @@ def replicate_to_peer(book):
     except requests.exceptions.RequestException as e:
         # the write already happened on the primary; the backup is now behind
         print(f"{TAG} could not forward item '{book['id']}' to peer: {e}", flush=True)
+
+
+def invalidate_cache(item_id):
+    """Ask the front-end to drop this item from its cache.
+
+    Called before writing, so the cache never keeps an old value
+    once the new one is on disk.
+    """
+    if not FRONTEND_URL:
+        return  # no front-end configured (e.g. running the catalog alone)
+    try:
+        resp = requests.post(f"{FRONTEND_URL}/invalidate/{item_id}", timeout=2)
+        print(f"{TAG} invalidated item '{item_id}' in front-end cache -> {resp.status_code}", flush=True)
+    except requests.exceptions.RequestException as e:
+        # do not block the write if the front-end is down; just report it
+        print(f"{TAG} could not invalidate item '{item_id}': {e}", flush=True)
 
 
 @app.route("/query/subject/<topic>", methods=["GET"])
@@ -117,6 +135,7 @@ def update_item(item_id):
                     book["quantity"] = new_quantity
                     print(f"{TAG} item '{item_id}' quantity {old_quantity} -> {new_quantity}", flush=True)
 
+                invalidate_cache(item_id)   # server push: before the write
                 write_catalog(books)
                 replicate_to_peer(book)   # primary only; keeps the backup in sync
                 return jsonify(book)
