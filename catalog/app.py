@@ -162,6 +162,7 @@ def replicate_item(item_id):
                     book["quantity"] = int(data["quantity"])
                 if "price" in data:
                     book["price"] = float(data["price"])
+                invalidate_cache(item_id)   # the front-end may have cached the old value from this replica
                 write_catalog(books)
                 print(f"{TAG} replicated item '{item_id}' -> "
                       f"qty={book['quantity']}, price={book['price']}", flush=True)
