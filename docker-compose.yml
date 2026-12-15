@@ -20,6 +20,7 @@ services:
       - "5011:5011"
     environment:
       - REPLICA_ID=2
+      - PRIMARY_URL=http://catalog1:5001   # direct updates are forwarded to the primary
       - PORT=5011                            # no PEER_URL: this is the backup
       - FRONTEND_URL=http://frontend:5000
     volumes:
