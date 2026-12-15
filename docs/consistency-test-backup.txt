@@ -1,0 +1,31 @@
+front-end http://localhost:5000, catalog replica http://localhost:5011, book 1
+
+Test 1: a purchase invalidates the cached entry
+  [PASS] first info is a MISS (4.8 ms, quantity 14)
+  [PASS] second info is a HIT with the same data (2.5 ms)
+  [PASS] purchase succeeds (order 2-6)
+  [PASS] info after the purchase is a MISS (5.7 ms)
+  [PASS] it shows the new quantity (14 -> 13)
+  [PASS] the next info is a HIT with the new quantity 
+
+Test 2: a catalog update (new stock, new price) invalidates the cache
+  [PASS] the book is cached before the update 
+  [PASS] new stock accepted by the catalog 
+  [PASS] info after new stock is a MISS 
+  [PASS] it shows the new stock (13 -> 18)
+  [PASS] price change accepted by the catalog 
+  [PASS] info after a price change is a MISS 
+  [PASS] it shows the new price (40.0 -> 41.0)
+  [PASS] data restored 
+
+Test 3: 10 rounds of read, read, buy, read (never a stale answer)
+  [PASS] 10 rounds without a stale or cached answer after a purchase (0 problems)
+
+Test 4: latency over 30 samples (milliseconds)
+  measurement                                    n     mean   median      min      max
+  cache hit                                     30     3.26     3.28     2.28     4.33
+  cache miss (after invalidation)               30     5.85     5.13     4.02    16.08
+  invalidate request (front-end round trip)     30     3.38     3.16     2.00     8.03
+  a miss costs 2.59 ms more than a hit on average
+
+ALL CHECKS PASSED
