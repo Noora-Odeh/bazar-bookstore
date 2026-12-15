@@ -13,6 +13,9 @@ PORT = int(os.environ.get("PORT", "5001"))
 # Only the primary has a peer: it forwards every write to the backup.
 # The backup has no PEER_URL, so it never forwards anything back.
 PEER_URL = os.environ.get("PEER_URL", "")
+# Only the backup has a primary: it forwards direct updates there, because
+# every write must go through the primary (otherwise the replicas diverge).
+PRIMARY_URL = os.environ.get("PRIMARY_URL", "").rstrip("/")
 # Front-end to notify before every write (server-push cache invalidation)
 FRONTEND_URL = os.environ.get("FRONTEND_URL", "").rstrip("/")
 TAG = f"[CATALOG {REPLICA_ID}]"
@@ -66,6 +69,21 @@ def replicate_to_peer(book):
         print(f"{TAG} could not forward item '{book['id']}' to peer: {e}", flush=True)
 
 
+def forward_update_to_primary(item_id, data):
+    """Backup only: send a direct update to the primary and relay its answer.
+
+    The primary applies the update, invalidates the cache and replicates the
+    final values back to this replica through /internal/replicate.
+    """
+    try:
+        resp = requests.put(f"{PRIMARY_URL}/update/{item_id}", json=data, timeout=5)
+    except requests.exceptions.RequestException as e:
+        print(f"{TAG} could not forward update of item '{item_id}' to the primary: {e}", flush=True)
+        return jsonify({"error": "primary catalog unavailable"}), 503
+    print(f"{TAG} forwarded update of item '{item_id}' to the primary -> {resp.status_code}", flush=True)
+    return jsonify(resp.json()), resp.status_code
+
+
 def invalidate_cache(item_id):
     """Ask the front-end to drop this item from its cache.
 
@@ -114,6 +132,12 @@ def query_by_item(item_id):
 def update_item(item_id):
     """Update the price of a book and/or change its stock quantity."""
     data = request.get_json() or {}
+
+    # A backup never writes on its own: it passes the update to the primary.
+    # This must happen BEFORE taking our lock: the primary replicates the
+    # result back to this replica, and that call needs the lock too.
+    if PRIMARY_URL:
+        return forward_update_to_primary(item_id, data)
 
     # read-modify-write must happen as one step,
     # otherwise two purchases could sell the last copy twice
