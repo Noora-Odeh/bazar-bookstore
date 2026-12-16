@@ -172,3 +172,12 @@ POST /internal/replicate_order
   body: {"order_id": "1-7", "book_id": 4, "timestamp": "2026-12-10 21:40:00"}
   200 -> {"replicated": "1-7"}
 ```
+
+## Reports and results
+
+| Lab | Report | Other results |
+|-----|--------|---------------|
+| Lab 1 | `docs/design.pdf` | `docs/output.txt`, `docs/service-logs.txt`, `docs/concurrency-test.txt` |
+| Lab 2 | `docs/design-lab2.pdf` | `docs/measurements/results.md`, `docs/consistency-test.txt`, `docs/consistency-test-backup.txt` |
+
+The final Lab 1 code is tagged `lab1-final`.
